@@ -3,7 +3,9 @@ package dev.agentgw;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import org.springframework.stereotype.Component;
 
+@Component
 public class TokenTimer {
 
     private final Clock clock;

@@ -1,4 +1,5 @@
 dev/agentgw/TokenTimerTest.class
+dev/agentgw/DelegationServiceTest.class
 dev/agentgw/HealthControllerTest.class
 dev/agentgw/ScopeNarrowerTest.class
 dev/agentgw/DelegateRequestTest.class
