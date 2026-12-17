@@ -1,6 +1,7 @@
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/AgentPolicy.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/AppConfig.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/Application.java
+/workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/DelegateController.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/DelegateRequest.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/DelegationDecision.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/DelegationService.java

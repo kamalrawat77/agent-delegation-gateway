@@ -1,6 +1,7 @@
 dev/agentgw/ScopeNarrower.class
 dev/agentgw/Application.class
 dev/agentgw/PolicyStore.class
+dev/agentgw/DelegateController.class
 dev/agentgw/TokenTimer.class
 dev/agentgw/HealthController.class
 dev/agentgw/DelegationDecision.class

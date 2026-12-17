@@ -1,3 +1,4 @@
+/workspaces/agent-delegation-gateway/src/test/java/dev/agentgw/DelegateControllerTest.java
 /workspaces/agent-delegation-gateway/src/test/java/dev/agentgw/DelegateRequestTest.java
 /workspaces/agent-delegation-gateway/src/test/java/dev/agentgw/DelegationServiceTest.java
 /workspaces/agent-delegation-gateway/src/test/java/dev/agentgw/HealthControllerTest.java
