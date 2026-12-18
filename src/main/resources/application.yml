@@ -4,3 +4,6 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8081/realms/agentgw}
+
+gateway:
+  issuer: ${GATEWAY_ISSUER:http://localhost:8080}
