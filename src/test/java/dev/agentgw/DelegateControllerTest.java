@@ -55,7 +55,9 @@ class DelegateControllerTest {
            .andExpect(jsonPath("$.subject").value("alice"))
            .andExpect(jsonPath("$.agent").value("agent-1"))
            .andExpect(jsonPath("$.grantedScopes.length()").value(1))
-           .andExpect(jsonPath("$.grantedScopes[0]").value("tickets:read"));
+           .andExpect(jsonPath("$.grantedScopes[0]").value("tickets:read"))
+           .andExpect(jsonPath("$.accessToken").isNotEmpty())
+           .andExpect(jsonPath("$.audience").value("tickets-api"));
     }
 
     @Test

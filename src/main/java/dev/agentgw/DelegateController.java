@@ -14,12 +14,16 @@ import org.springframework.web.bind.annotation.RequestHeader;
 public class DelegateController {
 
     private final DelegationService service;
-private final AgentAuthenticator agentAuthenticator;
+    private final AgentAuthenticator agentAuthenticator;
+    private final TokenIssuer tokenIssuer;
 
-public DelegateController(DelegationService service, AgentAuthenticator agentAuthenticator) {
-    this.service = service;
-    this.agentAuthenticator = agentAuthenticator;
-}
+    public DelegateController(DelegationService service,
+                            AgentAuthenticator agentAuthenticator,
+                            TokenIssuer tokenIssuer) {
+        this.service = service;
+        this.agentAuthenticator = agentAuthenticator;
+        this.tokenIssuer = tokenIssuer;
+    }
 
 @PostMapping("/delegate")
 public ResponseEntity<Object> delegate(
@@ -46,9 +50,17 @@ public ResponseEntity<Object> delegate(
             if (!decision.allowed()) {
                 return ResponseEntity.status(403).body(Map.of("error", decision.reason()));
             }
+            
+            String accessToken = tokenIssuer.issue(
+                    jwt.getSubject(), authenticatedAgent.get(),
+                    decision.grantedScopes(), decision.audience(), decision.expiresAt());
+
             return ResponseEntity.ok(Map.of(
+                    "accessToken", accessToken,
+                    "tokenType", "Bearer",
                     "subject", jwt.getSubject(),
                     "agent", authenticatedAgent.get(),
+                    "audience", decision.audience(),
                     "grantedScopes", decision.grantedScopes(),
                     "expiresAt", decision.expiresAt().toString()));
         }
