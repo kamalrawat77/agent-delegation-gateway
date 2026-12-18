@@ -1,14 +1,18 @@
 package dev.agentgw;
 
+import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -18,6 +22,16 @@ class DelegateControllerTest {
 
     @Autowired
     MockMvc mvc;
+
+    @MockBean
+    AgentAuthenticator agentAuthenticator;      // fake agent check, no Keycloak needed
+
+    @BeforeEach
+    void scriptTheFake() {
+        // "agent-1-token" means agent-1; "agent-2-token" means agent-2; anything else is invalid
+        given(agentAuthenticator.authenticate("agent-1-token")).willReturn(Optional.of("agent-1"));
+        given(agentAuthenticator.authenticate("agent-2-token")).willReturn(Optional.of("agent-2"));
+    }
 
     private static final String VALID = """
             {"agentId":"agent-1","scopes":["tickets:read","tickets:delete"],"ttlSeconds":600}
@@ -32,12 +46,14 @@ class DelegateControllerTest {
             """;
 
     @Test
-    void validRequestGrantsOnlyAllowedScopes() throws Exception {
+    void validUserAndAgentGetOnlyAllowedScopes() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt().jwt(j -> j.subject("alice")))
+                .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(VALID))
            .andExpect(status().isOk())
            .andExpect(jsonPath("$.subject").value("alice"))
+           .andExpect(jsonPath("$.agent").value("agent-1"))
            .andExpect(jsonPath("$.grantedScopes.length()").value(1))
            .andExpect(jsonPath("$.grantedScopes[0]").value("tickets:read"));
     }
@@ -46,6 +62,7 @@ class DelegateControllerTest {
     void requestWithNoAllowedScopeIsForbidden() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt())
+                .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(NOT_ALLOWED))
            .andExpect(status().isForbidden())
            .andExpect(jsonPath("$.error").value("no requested scope is allowed"));
@@ -55,14 +72,45 @@ class DelegateControllerTest {
     void blankAgentIdIsABadRequest() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt())
+                .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(BLANK_AGENT))
            .andExpect(status().isBadRequest());
     }
 
     @Test
-    void requestWithoutTokenIsUnauthorized() throws Exception {
+    void requestWithoutUserTokenIsUnauthorized() throws Exception {
         mvc.perform(post("/delegate")
+                .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(VALID))
            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void requestWithoutAgentTokenIsUnauthorized() throws Exception {
+        mvc.perform(post("/delegate")
+                .with(jwt())
+                .contentType(MediaType.APPLICATION_JSON).content(VALID))
+           .andExpect(status().isUnauthorized())
+           .andExpect(jsonPath("$.error").value("agent token required"));
+    }
+
+    @Test
+    void invalidAgentTokenIsUnauthorized() throws Exception {
+        mvc.perform(post("/delegate")
+                .with(jwt())
+                .header("X-Agent-Token", "garbage")
+                .contentType(MediaType.APPLICATION_JSON).content(VALID))
+           .andExpect(status().isUnauthorized())
+           .andExpect(jsonPath("$.error").value("invalid agent token"));
+    }
+
+    @Test
+    void agentCannotClaimAnotherAgentsIdentity() throws Exception {
+        mvc.perform(post("/delegate")
+                .with(jwt())
+                .header("X-Agent-Token", "agent-2-token")      // valid token for agent-2
+                .contentType(MediaType.APPLICATION_JSON).content(VALID))   // body claims agent-1
+           .andExpect(status().isForbidden())
+           .andExpect(jsonPath("$.error").value("agent token does not match agentId"));
     }
 }
