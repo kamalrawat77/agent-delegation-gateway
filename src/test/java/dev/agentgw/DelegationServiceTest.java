@@ -26,6 +26,7 @@ class DelegationServiceTest {
         assertTrue(decision.allowed());
         assertEquals(Set.of("tickets:read"), decision.grantedScopes());
         assertEquals(Instant.parse("2026-01-01T10:02:00Z"), decision.expiresAt());
+        assertEquals("tickets-api", decision.audience());
     }
 
     @Test

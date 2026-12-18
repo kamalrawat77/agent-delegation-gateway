@@ -31,6 +31,6 @@ public class DelegationService {
 
         Duration ttl = timer.effectiveTtl(Duration.ofSeconds(request.ttlSeconds()), policy.maxTtl());
         Instant expiresAt = timer.expiryFor(ttl);
-        return DelegationDecision.allow(granted, expiresAt);
+        return DelegationDecision.allow(granted, expiresAt, policy.audience());
     }
 }
