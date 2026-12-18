@@ -107,6 +107,7 @@ Controller tests use a pretend user token and a mocked agent authenticator, so t
 - The agent secret and the password grant are for local development only. Real deployments use a secret store and a browser login flow, and never commit secrets.
 - Policy is hard-coded for `agent-1` (scopes `tickets:read`, `tickets:comment`, max TTL 5 minutes). It moves to a YAML file next.
 - The default 60-second clock-skew tolerance of JWT validation is a deliberate trade-off to review for short-lived tokens.
+- The signing key is ephemeral, so a restart invalidates every token.
 
 ## Roadmap
 
