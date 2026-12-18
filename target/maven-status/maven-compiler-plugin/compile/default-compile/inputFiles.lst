@@ -8,4 +8,5 @@
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/HealthController.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/PolicyStore.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/ScopeNarrower.java
+/workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/SecurityConfig.java
 /workspaces/agent-delegation-gateway/src/main/java/dev/agentgw/TokenTimer.java

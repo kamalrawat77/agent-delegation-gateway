@@ -1,5 +1,6 @@
 package dev.agentgw;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,22 +33,36 @@ class DelegateControllerTest {
 
     @Test
     void validRequestGrantsOnlyAllowedScopes() throws Exception {
-        mvc.perform(post("/delegate").contentType(MediaType.APPLICATION_JSON).content(VALID))
+        mvc.perform(post("/delegate")
+                .with(jwt().jwt(j -> j.subject("alice")))
+                .contentType(MediaType.APPLICATION_JSON).content(VALID))
            .andExpect(status().isOk())
+           .andExpect(jsonPath("$.subject").value("alice"))
            .andExpect(jsonPath("$.grantedScopes.length()").value(1))
            .andExpect(jsonPath("$.grantedScopes[0]").value("tickets:read"));
     }
 
     @Test
     void requestWithNoAllowedScopeIsForbidden() throws Exception {
-        mvc.perform(post("/delegate").contentType(MediaType.APPLICATION_JSON).content(NOT_ALLOWED))
+        mvc.perform(post("/delegate")
+                .with(jwt())
+                .contentType(MediaType.APPLICATION_JSON).content(NOT_ALLOWED))
            .andExpect(status().isForbidden())
            .andExpect(jsonPath("$.error").value("no requested scope is allowed"));
     }
 
     @Test
     void blankAgentIdIsABadRequest() throws Exception {
-        mvc.perform(post("/delegate").contentType(MediaType.APPLICATION_JSON).content(BLANK_AGENT))
+        mvc.perform(post("/delegate")
+                .with(jwt())
+                .contentType(MediaType.APPLICATION_JSON).content(BLANK_AGENT))
            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void requestWithoutTokenIsUnauthorized() throws Exception {
+        mvc.perform(post("/delegate")
+                .contentType(MediaType.APPLICATION_JSON).content(VALID))
+           .andExpect(status().isUnauthorized());
     }
 }
