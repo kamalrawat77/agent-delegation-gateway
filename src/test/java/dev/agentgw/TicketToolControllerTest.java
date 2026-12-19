@@ -22,6 +22,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import java.time.ZoneOffset;
 
+import org.junit.jupiter.api.BeforeEach;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class TicketToolControllerTest {
@@ -31,6 +33,12 @@ class TicketToolControllerTest {
     @Autowired MockMvc mvc;
     @Autowired TokenIssuer issuer;
     @Autowired RSAKey gatewaySigningKey;
+    @Autowired RevocationStore revocations;
+
+    @BeforeEach
+    void reset() {
+        revocations.clear();
+    }
 
     private String token(Set<String> scopes) {
         return issuer.issue("alice", "agent-1", scopes, "tickets-api", Instant.now().plusSeconds(300));
@@ -122,6 +130,46 @@ class TicketToolControllerTest {
 
         mvc.perform(get("/tools/tickets").header("Authorization", bearer(foreign)))
            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void revokedTokenIsRejectedBeforeItExpires() throws Exception {
+        TokenIssuer.Issued issued = issuer.issueWithId("alice", "agent-1", Set.of("tickets:read"),
+                "tickets-api", Instant.now().plusSeconds(300));
+
+        mvc.perform(get("/tools/tickets").header("Authorization", bearer(issued.token())))
+        .andExpect(status().isOk());
+
+        revocations.revokeToken(issued.id());
+
+        mvc.perform(get("/tools/tickets").header("Authorization", bearer(issued.token())))
+        .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void revokingOneTokenLeavesAnotherTokenWorking() throws Exception {
+        TokenIssuer.Issued revoked = issuer.issueWithId("alice", "agent-1", Set.of("tickets:read"),
+                "tickets-api", Instant.now().plusSeconds(300));
+        TokenIssuer.Issued other = issuer.issueWithId("alice", "agent-1", Set.of("tickets:read"),
+                "tickets-api", Instant.now().plusSeconds(300));
+
+        revocations.revokeToken(revoked.id());
+
+        mvc.perform(get("/tools/tickets").header("Authorization", bearer(other.token())))
+        .andExpect(status().isOk());
+    }
+
+    @Test
+    void revokedAgentLosesAllItsTokensAndRegainsThemWhenReinstated() throws Exception {
+        String token = token(Set.of("tickets:read"));
+
+        revocations.revokeAgent("agent-1");
+        mvc.perform(get("/tools/tickets").header("Authorization", bearer(token)))
+        .andExpect(status().isUnauthorized());
+
+        revocations.reinstateAgent("agent-1");
+        mvc.perform(get("/tools/tickets").header("Authorization", bearer(token)))
+        .andExpect(status().isOk());
     }
 
     private static RSAKey newKey() throws JOSEException {
