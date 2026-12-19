@@ -15,7 +15,7 @@ gateway:
       allowed-scopes:
         - "tickets:read"
         - "tickets:comment"
-      max-ttl: 1m
+      max-ttl: 5m
       audience: tickets-api
     agent-2:
       allowed-scopes:
