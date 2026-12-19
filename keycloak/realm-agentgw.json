@@ -30,6 +30,15 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "secret": "agent-1-secret"
+    },
+    {
+      "clientId": "agent-2",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "agent-2-secret"
     }
   ]
 }
