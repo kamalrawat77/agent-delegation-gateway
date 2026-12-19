@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class TokenIssuer {
 
+    public record Issued(String token, String id) { }
+
     private final JwtEncoder encoder;
     private final Clock clock;
     private final String issuer;
@@ -30,18 +32,25 @@ public class TokenIssuer {
 
     public String issue(String user, String agent, Set<String> scopes,
                         String audience, Instant expiresAt) {
+        return issueWithId(user, agent, scopes, audience, expiresAt).token();
+    }
+
+    public Issued issueWithId(String user, String agent, Set<String> scopes,
+                              String audience, Instant expiresAt) {
+        String id = UUID.randomUUID().toString();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(issuer)
                 .subject(user)
                 .audience(List.of(audience))
                 .issuedAt(clock.instant())
                 .expiresAt(expiresAt)
-                .id(UUID.randomUUID().toString())
+                .id(id)
                 .claim("scope", String.join(" ", new TreeSet<>(scopes)))
                 .claim("act", Map.of("sub", agent))
                 .build();
 
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
-        return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        String token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return new Issued(token, id);
     }
 }

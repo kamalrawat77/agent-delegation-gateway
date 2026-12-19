@@ -20,99 +20,115 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 class DelegateControllerTest {
 
-    @Autowired
-    MockMvc mvc;
+        @Autowired
+        MockMvc mvc;
 
-    @MockBean
-    AgentAuthenticator agentAuthenticator;      // fake agent check, no Keycloak needed
+        @Autowired
+        RevocationStore revocations;
 
-    @BeforeEach
-    void scriptTheFake() {
-        // "agent-1-token" means agent-1; "agent-2-token" means agent-2; anything else is invalid
-        given(agentAuthenticator.authenticate("agent-1-token")).willReturn(Optional.of("agent-1"));
-        given(agentAuthenticator.authenticate("agent-2-token")).willReturn(Optional.of("agent-2"));
-    }
+        @MockBean
+        AgentAuthenticator agentAuthenticator;      // fake agent check, no Keycloak needed
 
-    private static final String VALID = """
-            {"agentId":"agent-1","scopes":["tickets:read","tickets:delete"],"ttlSeconds":600}
-            """;
+        @BeforeEach
+        void scriptTheFake() {
+                revocations.clear();
+                given(agentAuthenticator.authenticate("agent-1-token")).willReturn(Optional.of("agent-1"));
+                given(agentAuthenticator.authenticate("agent-2-token")).willReturn(Optional.of("agent-2"));
+        }
 
-    private static final String NOT_ALLOWED = """
-            {"agentId":"agent-1","scopes":["tickets:delete"],"ttlSeconds":60}
-            """;
+        private static final String VALID = """
+                {"agentId":"agent-1","scopes":["tickets:read","tickets:delete"],"ttlSeconds":600}
+                """;
 
-    private static final String BLANK_AGENT = """
-            {"agentId":"","scopes":["tickets:read"],"ttlSeconds":60}
-            """;
+        private static final String NOT_ALLOWED = """
+                {"agentId":"agent-1","scopes":["tickets:delete"],"ttlSeconds":60}
+                """;
 
-    @Test
-    void validUserAndAgentGetOnlyAllowedScopes() throws Exception {
-        mvc.perform(post("/delegate")
+        private static final String BLANK_AGENT = """
+                {"agentId":"","scopes":["tickets:read"],"ttlSeconds":60}
+                """;
+
+        @Test
+        void validUserAndAgentGetOnlyAllowedScopes() throws Exception {
+                mvc.perform(post("/delegate")
                 .with(jwt().jwt(j -> j.subject("alice")))
                 .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(VALID))
-           .andExpect(status().isOk())
-           .andExpect(jsonPath("$.subject").value("alice"))
-           .andExpect(jsonPath("$.agent").value("agent-1"))
-           .andExpect(jsonPath("$.grantedScopes.length()").value(1))
-           .andExpect(jsonPath("$.grantedScopes[0]").value("tickets:read"))
-           .andExpect(jsonPath("$.accessToken").isNotEmpty())
-           .andExpect(jsonPath("$.audience").value("tickets-api"));
-    }
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subject").value("alice"))
+                .andExpect(jsonPath("$.agent").value("agent-1"))
+                .andExpect(jsonPath("$.grantedScopes.length()").value(1))
+                .andExpect(jsonPath("$.grantedScopes[0]").value("tickets:read"))
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.audience").value("tickets-api"))
+                .andExpect(jsonPath("$.tokenId").isNotEmpty());
+        }
 
-    @Test
-    void requestWithNoAllowedScopeIsForbidden() throws Exception {
+        @Test
+        void requestWithNoAllowedScopeIsForbidden() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt())
                 .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(NOT_ALLOWED))
-           .andExpect(status().isForbidden())
-           .andExpect(jsonPath("$.error").value("no requested scope is allowed"));
-    }
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("no requested scope is allowed"));
+        }
 
-    @Test
-    void blankAgentIdIsABadRequest() throws Exception {
+        @Test
+        void blankAgentIdIsABadRequest() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt())
                 .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(BLANK_AGENT))
-           .andExpect(status().isBadRequest());
-    }
+                .andExpect(status().isBadRequest());
+        }
 
-    @Test
-    void requestWithoutUserTokenIsUnauthorized() throws Exception {
+        @Test
+        void requestWithoutUserTokenIsUnauthorized() throws Exception {
         mvc.perform(post("/delegate")
                 .header("X-Agent-Token", "agent-1-token")
                 .contentType(MediaType.APPLICATION_JSON).content(VALID))
-           .andExpect(status().isUnauthorized());
-    }
+                .andExpect(status().isUnauthorized());
+        }
 
-    @Test
-    void requestWithoutAgentTokenIsUnauthorized() throws Exception {
+        @Test
+        void requestWithoutAgentTokenIsUnauthorized() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt())
                 .contentType(MediaType.APPLICATION_JSON).content(VALID))
-           .andExpect(status().isUnauthorized())
-           .andExpect(jsonPath("$.error").value("agent token required"));
-    }
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("agent token required"));
+        }
 
-    @Test
-    void invalidAgentTokenIsUnauthorized() throws Exception {
+        @Test
+        void invalidAgentTokenIsUnauthorized() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt())
                 .header("X-Agent-Token", "garbage")
                 .contentType(MediaType.APPLICATION_JSON).content(VALID))
-           .andExpect(status().isUnauthorized())
-           .andExpect(jsonPath("$.error").value("invalid agent token"));
-    }
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("invalid agent token"));
+        }
 
-    @Test
-    void agentCannotClaimAnotherAgentsIdentity() throws Exception {
+        @Test
+        void agentCannotClaimAnotherAgentsIdentity() throws Exception {
         mvc.perform(post("/delegate")
                 .with(jwt())
                 .header("X-Agent-Token", "agent-2-token")      // valid token for agent-2
                 .contentType(MediaType.APPLICATION_JSON).content(VALID))   // body claims agent-1
-           .andExpect(status().isForbidden())
-           .andExpect(jsonPath("$.error").value("agent token does not match agentId"));
-    }
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("agent token does not match agentId"));
+        }
+
+        @Test
+        void revokedAgentCannotGetNewTokens() throws Exception {
+                revocations.revokeAgent("agent-1");
+
+                mvc.perform(post("/delegate")
+                        .with(jwt())
+                        .header("X-Agent-Token", "agent-1-token")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("agent is revoked"));
+        }
 }
