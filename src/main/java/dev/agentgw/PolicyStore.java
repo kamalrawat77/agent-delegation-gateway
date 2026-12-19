@@ -1,20 +1,25 @@
 package dev.agentgw;
 
-import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PolicyStore {
 
-    // Hard-coded for now. In week 3 this moves to a YAML file.
-    private final Map<String, AgentPolicy> policies = Map.of(
-            "agent-1", new AgentPolicy(
-                Set.of("tickets:read", "tickets:comment"),
-                Duration.ofMinutes(5),
-                "tickets-api"));
+    private final Map<String, AgentPolicy> policies;
+
+    // Used by Spring: policies come from application.yml.
+    @Autowired
+    public PolicyStore(GatewayPolicyProperties properties) {
+        this(properties.policies());
+    }
+
+    // Used by tests: build a store from a map you control.
+    PolicyStore(Map<String, AgentPolicy> policies) {
+        this.policies = Map.copyOf(policies);
+    }
 
     public Optional<AgentPolicy> find(String agentId) {
         return Optional.ofNullable(policies.get(agentId));

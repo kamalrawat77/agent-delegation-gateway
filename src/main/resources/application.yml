@@ -7,3 +7,18 @@ spring:
 
 gateway:
   issuer: ${GATEWAY_ISSUER:http://localhost:8080}
+
+  # One entry per agent. The key must equal the agent's Keycloak client ID (the "azp" claim).
+  # No entry means no access (deny by default).
+  policies:
+    agent-1:
+      allowed-scopes:
+        - "tickets:read"
+        - "tickets:comment"
+      max-ttl: 5m
+      audience: tickets-api
+    agent-2:
+      allowed-scopes:
+        - "tickets:read"
+      max-ttl: 2m
+      audience: tickets-api
