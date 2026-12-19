@@ -23,6 +23,7 @@ public class ToolsSecurityConfig {
     public SecurityFilterChain toolsFilterChain(
             HttpSecurity http,
             RSAKey gatewaySigningKey,
+            RevocationStore revocationStore,
             @Value("${gateway.issuer}") String issuer,
             @Value("${tools.audience:tickets-api}") String audience) throws Exception {
 
@@ -32,7 +33,7 @@ public class ToolsSecurityConfig {
 
         OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(issuer),     // issuer + expiry
-                new DelegationTokenValidator(audience));           // audience + actor
+                new DelegationTokenValidator(audience, revocationStore));          // audience + actor
         decoder.setJwtValidator(validator);
 
         http

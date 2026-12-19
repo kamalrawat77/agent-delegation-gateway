@@ -10,9 +10,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 public class DelegationTokenValidator implements OAuth2TokenValidator<Jwt> {
 
     private final String expectedAudience;
+    private final RevocationStore revocations;
 
-    public DelegationTokenValidator(String expectedAudience) {
+    public DelegationTokenValidator(String expectedAudience, RevocationStore revocations) {
         this.expectedAudience = expectedAudience;
+        this.revocations = revocations;
     }
 
     @Override
@@ -26,6 +28,13 @@ public class DelegationTokenValidator implements OAuth2TokenValidator<Jwt> {
         Object actor = (act == null) ? null : act.get("sub");
         if (actor == null || actor.toString().isBlank()) {
             return failure("token has no actor");
+        }
+
+        if (revocations.isTokenRevoked(jwt.getId())) {
+            return failure("token has been revoked");
+        }
+        if (revocations.isAgentRevoked(actor.toString())) {
+            return failure("agent has been revoked");
         }
         return OAuth2TokenValidatorResult.success();
     }

@@ -11,22 +11,27 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 class DelegationTokenValidatorTest {
 
-    private final DelegationTokenValidator validator = new DelegationTokenValidator("tickets-api");
+    private final RevocationStore revocations = new RevocationStore();
+    private final DelegationTokenValidator validator =
+            new DelegationTokenValidator("tickets-api", revocations);
 
     private static Jwt.Builder base() {
         return Jwt.withTokenValue("t")
                 .header("alg", "none")
                 .subject("alice")
+                .jti("jti-1")
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(60));
     }
 
+    private static Jwt good() {
+        return base().audience(List.of("tickets-api"))
+                .claim("act", Map.of("sub", "agent-1")).build();
+    }
+
     @Test
     void acceptsMatchingAudienceAndActor() {
-        Jwt jwt = base().audience(List.of("tickets-api"))
-                .claim("act", Map.of("sub", "agent-1")).build();
-
-        assertFalse(validator.validate(jwt).hasErrors());
+        assertFalse(validator.validate(good()).hasErrors());
     }
 
     @Test
@@ -57,5 +62,26 @@ class DelegationTokenValidatorTest {
                 .claim("act", Map.of("sub", " ")).build();
 
         assertTrue(validator.validate(jwt).hasErrors());
+    }
+
+    @Test
+    void rejectsRevokedTokenId() {
+        revocations.revokeToken("jti-1");
+
+        assertTrue(validator.validate(good()).hasErrors());
+    }
+
+    @Test
+    void otherTokensOfTheSameAgentStillPassWhenOneIsRevoked() {
+        revocations.revokeToken("some-other-jti");
+
+        assertFalse(validator.validate(good()).hasErrors());
+    }
+
+    @Test
+    void rejectsTokensOfARevokedAgent() {
+        revocations.revokeAgent("agent-1");
+
+        assertTrue(validator.validate(good()).hasErrors());
     }
 }
