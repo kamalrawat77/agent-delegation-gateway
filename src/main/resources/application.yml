@@ -7,7 +7,7 @@ spring:
 
 gateway:
   issuer: ${GATEWAY_ISSUER:http://localhost:8080}
-
+  admin-users: ${GATEWAY_ADMINS:admin}
   # One entry per agent. The key must equal the agent's Keycloak client ID (the "azp" claim).
   # No entry means no access (deny by default).
   policies:
