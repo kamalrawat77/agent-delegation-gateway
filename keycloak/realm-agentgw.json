@@ -12,6 +12,17 @@
       "credentials": [
         { "type": "password", "value": "alice", "temporary": false }
       ]
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@example.com",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Test",
+      "credentials": [
+        { "type": "password", "value": "admin", "temporary": false }
+      ]
     }
   ],
   "clients": [
