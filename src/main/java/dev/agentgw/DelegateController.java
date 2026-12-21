@@ -33,7 +33,11 @@ public class DelegateController {
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Agent-Token", required = false) String agentToken,
             @RequestBody DelegateRequest request) {
-
+         
+        if (jwt.getSubject() == null || jwt.getSubject().isBlank()) {
+            return ResponseEntity.status(401).body(Map.of("error", "user token has no subject"));
+        }
+                
         if (agentToken == null || agentToken.isBlank()) {
             return ResponseEntity.status(401).body(Map.of("error", "agent token required"));
         }

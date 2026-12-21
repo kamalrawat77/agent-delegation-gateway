@@ -131,4 +131,14 @@ class DelegateControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("agent is revoked"));
         }
+
+        @Test
+        void userTokenWithoutSubjectIsUnauthorized() throws Exception {
+                mvc.perform(post("/delegate")
+                        .with(jwt().jwt(j -> j.claims(c -> c.remove("sub"))))
+                        .header("X-Agent-Token", "agent-1-token")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("user token has no subject"));
+        }
 }

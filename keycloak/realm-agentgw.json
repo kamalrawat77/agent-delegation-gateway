@@ -31,8 +31,7 @@
       "protocol": "openid-connect",
       "publicClient": true,
       "standardFlowEnabled": false,
-      "directAccessGrantsEnabled": true,
-      "defaultClientScopes": ["profile", "email"]
+      "directAccessGrantsEnabled": true
     },
     {
       "clientId": "agent-1",
