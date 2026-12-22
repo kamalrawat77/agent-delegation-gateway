@@ -1,10 +1,6 @@
 package dev.agentgw;
 
-import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -19,18 +15,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminController {
 
     private final RevocationStore revocations;
-    private final Set<String> admins;
+    private final AdminGuard guard;
 
-    public AdminController(RevocationStore revocations,
-                           @Value("${gateway.admin-users:admin}") String[] adminUsers) {
+    public AdminController(RevocationStore revocations, AdminGuard guard) {
         this.revocations = revocations;
-        this.admins = new HashSet<>(Arrays.asList(adminUsers));
+        this.guard = guard;
     }
 
     @PostMapping("/tokens/{tokenId}")
     public ResponseEntity<Object> revokeToken(@AuthenticationPrincipal Jwt jwt,
                                               @PathVariable String tokenId) {
-        if (!isAdmin(jwt)) {
+        if (!guard.isAdmin(jwt)) {
             return notAdmin();
         }
         revocations.revokeToken(tokenId);
@@ -40,7 +35,7 @@ public class AdminController {
     @PostMapping("/agents/{agentId}")
     public ResponseEntity<Object> revokeAgent(@AuthenticationPrincipal Jwt jwt,
                                               @PathVariable String agentId) {
-        if (!isAdmin(jwt)) {
+        if (!guard.isAdmin(jwt)) {
             return notAdmin();
         }
         revocations.revokeAgent(agentId);
@@ -50,15 +45,11 @@ public class AdminController {
     @DeleteMapping("/agents/{agentId}")
     public ResponseEntity<Object> reinstateAgent(@AuthenticationPrincipal Jwt jwt,
                                                  @PathVariable String agentId) {
-        if (!isAdmin(jwt)) {
+        if (!guard.isAdmin(jwt)) {
             return notAdmin();
         }
         revocations.reinstateAgent(agentId);
         return ResponseEntity.ok(Map.of("reinstatedAgent", agentId));
-    }
-
-    private boolean isAdmin(Jwt jwt) {
-        return admins.contains(jwt.getClaimAsString("preferred_username"));
     }
 
     private static ResponseEntity<Object> notAdmin() {
