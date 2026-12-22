@@ -16,7 +16,10 @@ spring:
 gateway:
   issuer: ${GATEWAY_ISSUER:http://localhost:8080}
   admin-users: ${GATEWAY_ADMINS:admin}
-
+  lifecycle:
+    orphan-grace: 7d            # ORPHANED agents are suspended after this long
+    decommission-after: 30d     # SUSPENDED agents are decommissioned after this long
+    sweep-interval: PT1M        # ISO format on purpose: the scheduler reads this value too
   # One entry per agent. The key must equal the agent's Keycloak client ID (the "azp" claim).
   # No entry means no access (deny by default).
   policies:
