@@ -50,4 +50,17 @@ public class AgentController {
     public List<AgentView> mine(@AuthenticationPrincipal Jwt jwt) {
         return registry.listByOwner(jwt.getSubject()).stream().map(AgentView::of).toList();
     }
+
+    public record RenewRequest(int ttlDays) { }
+
+    @PostMapping("/{agentId}/renew")
+    public ResponseEntity<Object> renew(@AuthenticationPrincipal Jwt jwt,
+                                        @PathVariable String agentId,
+                                        @RequestBody RenewRequest request) {
+        String owner = jwt.getSubject();
+        if (owner == null || owner.isBlank()) {
+            return ResponseEntity.status(401).body(Map.of("error", "user token has no subject"));
+        }
+        return ResponseEntity.ok(AgentView.of(registry.renew(agentId, owner, request.ttlDays())));
+    }
 }

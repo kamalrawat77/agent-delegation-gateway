@@ -123,4 +123,41 @@ class AgentControllerTest {
            .andExpect(jsonPath("$.length()").value(1))
            .andExpect(jsonPath("$[0].agentId").value("agent-1"));
     }
+
+    @Test
+    void ownerCanRenewAnActiveAgent() throws Exception {
+        register("alice", "agent-1");
+
+        mvc.perform(post("/agents/agent-1/renew").with(as("alice"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ttlDays\":60}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.state").value("ACTIVE"));
+    }
+
+    @Test
+    void renewByAnotherUserIsNotFound() throws Exception {
+        register("alice", "agent-1");
+
+        mvc.perform(post("/agents/agent-1/renew").with(as("bob"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ttlDays\":60}"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error").value("agent not found"));
+    }
+
+    @Test
+    void renewThatDoesNotExtendIsABadRequest() throws Exception {
+        register("alice", "agent-1");
+
+        mvc.perform(post("/agents/agent-1/renew").with(as("alice"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ttlDays\":10}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("renewal must extend the registration"));
+    }
+
+    @Test
+    void renewWithoutATokenIsUnauthorized() throws Exception {
+        mvc.perform(post("/agents/agent-1/renew")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"ttlDays\":60}"))
+        .andExpect(status().isUnauthorized());
+    }
 }

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,10 +31,7 @@ public class AgentRegistry implements AgentDirectory {
         if (environment == null || !ENVIRONMENTS.contains(environment)) {
             throw new InvalidRequestException("environment must be one of dev, test, prod");
         }
-        if (ttlDays < 1 || ttlDays > MAX_REGISTRATION_DAYS) {
-            throw new InvalidRequestException(
-                    "ttlDays must be between 1 and " + MAX_REGISTRATION_DAYS);
-        }
+        requireValidDays(ttlDays);
         if (policies.find(agentId).isEmpty()) {
             throw new InvalidRequestException("no policy exists for this agent");
         }
@@ -51,6 +49,32 @@ public class AgentRegistry implements AgentDirectory {
         }
     }
 
+    public AgentRecord renew(String agentId, String ownerSub, int ttlDays) {
+        requireValidDays(ttlDays);
+        AgentRecord agent = repository.findById(agentId)
+                .filter(r -> r.getOwnerSub().equals(ownerSub))
+                .orElseThrow(() -> new NotFoundException("agent not found"));
+
+        Instant now = clock.instant();
+        if (agent.getState() != AgentState.ACTIVE) {
+            throw new ConflictException("only active agents can be renewed");
+        }
+        if (!now.isBefore(agent.getExpiresAt())) {
+            throw new ConflictException("registration already expired");
+        }
+        Instant newExpiry = now.plus(Duration.ofDays(ttlDays));
+        if (!newExpiry.isAfter(agent.getExpiresAt())) {
+            throw new InvalidRequestException("renewal must extend the registration");
+        }
+
+        agent.extendTo(newExpiry);
+        try {
+            return repository.save(agent);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new ConflictException("agent was modified at the same time, please retry");
+        }
+    }
+
     @Override
     public Optional<AgentRecord> find(String agentId) {
         return repository.findById(agentId);
@@ -58,5 +82,12 @@ public class AgentRegistry implements AgentDirectory {
 
     public List<AgentRecord> listByOwner(String ownerSub) {
         return repository.findByOwnerSub(ownerSub);
+    }
+
+    private static void requireValidDays(int ttlDays) {
+        if (ttlDays < 1 || ttlDays > MAX_REGISTRATION_DAYS) {
+            throw new InvalidRequestException(
+                    "ttlDays must be between 1 and " + MAX_REGISTRATION_DAYS);
+        }
     }
 }

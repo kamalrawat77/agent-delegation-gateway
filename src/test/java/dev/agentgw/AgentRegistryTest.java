@@ -2,6 +2,7 @@ package dev.agentgw;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+
 
 @SpringBootTest
 class AgentRegistryTest {
@@ -76,5 +78,62 @@ class AgentRegistryTest {
 
         assertEquals(1, mine.size());
         assertEquals("agent-1", mine.get(0).getAgentId());
+    }
+
+    private AgentRegistry registryAt(String time) {
+        return new AgentRegistry(repository, policyStore,
+                Clock.fixed(Instant.parse(time), ZoneOffset.UTC));
+    }
+
+    @Test
+    void renewExtendsAnActiveRegistration() {
+        registry.register("agent-1", "alice", "Ticket triage", "dev", 30);   // expires 2026-01-31
+
+        AgentRecord renewed = registryAt("2026-01-11T10:00:00Z").renew("agent-1", "alice", 60);
+
+        assertEquals(Instant.parse("2026-03-12T10:00:00Z"), renewed.getExpiresAt());
+        assertEquals(Instant.parse("2026-03-12T10:00:00Z"),
+                registry.find("agent-1").orElseThrow().getExpiresAt());
+    }
+
+    @Test
+    void renewByAnotherUserIsNotFound() {
+        registry.register("agent-1", "alice", "Ticket triage", "dev", 30);
+
+        assertThrows(NotFoundException.class, () -> registry.renew("agent-1", "bob", 30));
+    }
+
+    @Test
+    void renewalThatDoesNotExtendTheRegistrationIsRefused() {
+        registry.register("agent-1", "alice", "Ticket triage", "dev", 30);
+
+        assertThrows(InvalidRequestException.class, () -> registry.renew("agent-1", "alice", 10));
+    }
+
+    @Test
+    void renewOfAnExpiredRegistrationIsAConflict() {
+        registry.register("agent-1", "alice", "Ticket triage", "dev", 30);
+
+        assertThrows(ConflictException.class,
+                () -> registryAt("2026-02-05T10:00:00Z").renew("agent-1", "alice", 30));
+    }
+
+    @Test
+    void renewOfASuspendedAgentIsAConflict() {
+        registry.register("agent-1", "alice", "Ticket triage", "dev", 30);
+        AgentRecord stored = repository.findById("agent-1").orElseThrow();
+        stored.changeState(AgentState.SUSPENDED, Instant.parse("2026-01-02T10:00:00Z"));
+        repository.save(stored);
+
+        assertThrows(ConflictException.class, () -> registry.renew("agent-1", "alice", 30));
+    }
+
+    @Test
+    void renewLifetimeOutsideTheAllowedRangeIsRefused() {
+        registry.register("agent-1", "alice", "Ticket triage", "dev", 30);
+
+        assertThrows(InvalidRequestException.class, () -> registry.renew("agent-1", "alice", 0));
+        assertThrows(InvalidRequestException.class, () -> registry.renew("agent-1", "alice", 91));
+        assertDoesNotThrow(() -> registry.renew("agent-1", "alice", 60));
     }
 }
