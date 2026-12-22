@@ -69,8 +69,21 @@ public class AgentRecord {
     public Instant getStateChangedAt() { return stateChangedAt; }
 
     public void changeState(AgentState newState, Instant at) {
-        this.state = Objects.requireNonNull(newState, "newState");
-        this.stateChangedAt = Objects.requireNonNull(at, "at");
+        Objects.requireNonNull(newState, "newState");
+        Objects.requireNonNull(at, "at");
+        if (!state.canMoveTo(newState)) {
+            throw new IllegalStateException("cannot move agent from " + state + " to " + newState);
+        }
+        this.state = newState;
+        this.stateChangedAt = at;
+    }
+
+    public void extendTo(Instant newExpiresAt) {
+        Objects.requireNonNull(newExpiresAt, "newExpiresAt");
+        if (!newExpiresAt.isAfter(this.expiresAt)) {
+            throw new IllegalArgumentException("new expiry must be later than the current one");
+        }
+        this.expiresAt = newExpiresAt;
     }
 
     private static String requireText(String value, String name) {
