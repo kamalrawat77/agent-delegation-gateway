@@ -63,6 +63,7 @@ class LifecycleSweeperTest {
         assertEquals(1, result.suspended());
         assertEquals(AgentState.SUSPENDED, stateOf());
         assertTrue(revocations.isAgentRevoked("agent-1"));
+        assertTrue(revocations.isIssuedBeforeLifecycleCutoff("agent-1", T0.plus(Duration.ofDays(29))));
     }
 
     @Test

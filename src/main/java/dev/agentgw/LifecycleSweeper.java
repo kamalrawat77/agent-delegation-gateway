@@ -70,7 +70,7 @@ public class LifecycleSweeper {
             log.warn("agent {} changed during the sweep, will retry next time", agent.getAgentId());
             return false;
         }
-        revocations.revokeAgent(agent.getAgentId());
+        revocations.revokeForLifecycle(agent.getAgentId(), now);
         log.info("agent {} suspended: {}", agent.getAgentId(), reason);
         return true;
     }
@@ -83,7 +83,7 @@ public class LifecycleSweeper {
             log.warn("agent {} changed during the sweep, will retry next time", agent.getAgentId());
             return false;
         }
-        revocations.revokeAgent(agent.getAgentId());
+        revocations.revokeForLifecycle(agent.getAgentId(), now);
         log.info("agent {} decommissioned", agent.getAgentId());
         return true;
     }

@@ -36,6 +36,9 @@ public class DelegationTokenValidator implements OAuth2TokenValidator<Jwt> {
         if (revocations.isAgentRevoked(actor.toString())) {
             return failure("agent has been revoked");
         }
+        if (revocations.isIssuedBeforeLifecycleCutoff(actor.toString(), jwt.getIssuedAt())) {
+            return failure("token was issued before the agent's access ended");
+        }
         return OAuth2TokenValidatorResult.success();
     }
 

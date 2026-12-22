@@ -14,6 +14,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class AdminControllerTest {
@@ -61,5 +63,16 @@ class AdminControllerTest {
                 .with(jwt().jwt(j -> j.claim("preferred_username", "admin"))))
            .andExpect(status().isOk());
         assertFalse(revocations.isAgentRevoked("agent-1"));
+    }
+
+    @Test
+    void reinstateDoesNotLiftALifecycleRevocation() throws Exception {
+        revocations.revokeForLifecycle("agent-1", Instant.now());
+
+        mvc.perform(delete("/admin/revocations/agents/agent-1")
+                .with(jwt().jwt(j -> j.claim("preferred_username", "admin"))))
+        .andExpect(status().isOk());
+
+        assertTrue(revocations.isAgentRevoked("agent-1"));
     }
 }

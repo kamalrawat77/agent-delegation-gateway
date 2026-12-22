@@ -84,4 +84,27 @@ class DelegationTokenValidatorTest {
 
         assertTrue(validator.validate(good()).hasErrors());
     }
+
+    @Test
+    void rejectsTokensIssuedBeforeALifecycleCutoffEvenAfterItIsCleared() {
+        revocations.revokeForLifecycle("agent-1", Instant.now().plusSeconds(10));
+        revocations.clearLifecycleRevocation("agent-1");
+
+        assertTrue(validator.validate(good()).hasErrors());
+    }
+
+    @Test
+    void acceptsTokensIssuedAfterTheCutoff() {
+        revocations.revokeForLifecycle("agent-1", Instant.now().minusSeconds(60));
+        revocations.clearLifecycleRevocation("agent-1");
+
+        assertFalse(validator.validate(good()).hasErrors());
+    }
+
+    @Test
+    void aCutoffForAnotherAgentDoesNotApply() {
+        revocations.revokeForLifecycle("agent-2", Instant.now().plusSeconds(10));
+
+        assertFalse(validator.validate(good()).hasErrors());
+    }
 }
