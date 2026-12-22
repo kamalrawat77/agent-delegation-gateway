@@ -16,6 +16,9 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Duration;
+import java.time.Instant;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class DelegateControllerTest {
@@ -26,12 +29,19 @@ class DelegateControllerTest {
         @Autowired
         RevocationStore revocations;
 
+        @Autowired
+        AgentRepository agents;
+
         @MockBean
         AgentAuthenticator agentAuthenticator;      // fake agent check, no Keycloak needed
 
         @BeforeEach
         void scriptTheFake() {
                 revocations.clear();
+                agents.deleteAll();
+                Instant now = Instant.now();
+                agents.save(new AgentRecord("agent-1", "alice", "test", "dev", now, now.plus(Duration.ofDays(30))));
+                agents.save(new AgentRecord("agent-2", "alice", "test", "dev", now, now.plus(Duration.ofDays(30))));
                 given(agentAuthenticator.authenticate("agent-1-token")).willReturn(Optional.of("agent-1"));
                 given(agentAuthenticator.authenticate("agent-2-token")).willReturn(Optional.of("agent-2"));
         }
@@ -140,5 +150,17 @@ class DelegateControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(VALID))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("user token has no subject"));
+        }
+
+        @Test
+        void unregisteredAgentIsForbidden() throws Exception {
+                agents.deleteAll();
+
+                mvc.perform(post("/delegate")
+                        .with(jwt())
+                        .header("X-Agent-Token", "agent-1-token")
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("agent not registered"));
         }
 }

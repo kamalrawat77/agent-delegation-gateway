@@ -10,10 +10,12 @@ import org.springframework.stereotype.Service;
 public class DelegationService {
 
     private final PolicyStore policyStore;
+    private final AgentDirectory directory;
     private final TokenTimer timer;
 
-    public DelegationService(PolicyStore policyStore, TokenTimer timer) {
+    public DelegationService(PolicyStore policyStore, AgentDirectory directory, TokenTimer timer) {
         this.policyStore = policyStore;
+        this.directory = directory;
         this.timer = timer;
     }
 
@@ -23,6 +25,18 @@ public class DelegationService {
             return DelegationDecision.deny("unknown agent");
         }
         AgentPolicy policy = found.get();
+
+        Optional<AgentRecord> registered = directory.find(request.agentId());
+        if (registered.isEmpty()) {
+            return DelegationDecision.deny("agent not registered");
+        }
+        AgentRecord agent = registered.get();
+        if (agent.getState() != AgentState.ACTIVE) {
+            return DelegationDecision.deny("agent is not active");
+        }
+        if (timer.isExpired(agent.getExpiresAt())) {
+            return DelegationDecision.deny("agent registration expired");
+        }
 
         Set<String> granted = ScopeNarrower.narrow(request.scopes(), policy.allowedScopes());
         if (granted.isEmpty()) {
