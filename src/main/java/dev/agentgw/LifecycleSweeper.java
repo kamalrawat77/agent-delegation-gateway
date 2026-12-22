@@ -19,13 +19,15 @@ public class LifecycleSweeper {
     private final RevocationStore revocations;
     private final LifecycleProperties properties;
     private final Clock clock;
+    private final AuditLogger audit;
 
     public LifecycleSweeper(AgentRepository repository, RevocationStore revocations,
-                            LifecycleProperties properties, Clock clock) {
+                            LifecycleProperties properties, Clock clock, AuditLogger audit) {
         this.repository = repository;
         this.revocations = revocations;
         this.properties = properties;
         this.clock = clock;
+        this.audit = audit;
     }
 
     @Scheduled(fixedDelayString = "${gateway.lifecycle.sweep-interval:PT1M}",
@@ -71,6 +73,8 @@ public class LifecycleSweeper {
             return false;
         }
         revocations.revokeForLifecycle(agent.getAgentId(), now);
+        audit.system("agent.suspend", reason, agent.getAgentId(),
+                AuditLogger.kv("owner", agent.getOwnerSub()));
         log.info("agent {} suspended: {}", agent.getAgentId(), reason);
         return true;
     }
@@ -84,6 +88,8 @@ public class LifecycleSweeper {
             return false;
         }
         revocations.revokeForLifecycle(agent.getAgentId(), now);
+        audit.system("agent.decommission", "retention period over", agent.getAgentId(),
+                AuditLogger.kv("owner", agent.getOwnerSub()));
         log.info("agent {} decommissioned", agent.getAgentId());
         return true;
     }

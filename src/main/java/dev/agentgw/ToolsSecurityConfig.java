@@ -24,6 +24,8 @@ public class ToolsSecurityConfig {
             HttpSecurity http,
             RSAKey gatewaySigningKey,
             RevocationStore revocationStore,
+            AuditingAuthenticationEntryPoint entryPoint,
+            AuditingAccessDeniedHandler deniedHandler,
             @Value("${gateway.issuer}") String issuer,
             @Value("${tools.audience:tickets-api}") String audience) throws Exception {
 
@@ -32,8 +34,8 @@ public class ToolsSecurityConfig {
                 NimbusJwtDecoder.withPublicKey(gatewaySigningKey.toRSAPublicKey()).build();
 
         OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),     // issuer + expiry
-                new DelegationTokenValidator(audience, revocationStore));          // audience + actor
+                JwtValidators.createDefaultWithIssuer(issuer),
+                new DelegationTokenValidator(audience, revocationStore));
         decoder.setJwtValidator(validator);
 
         http
@@ -44,7 +46,10 @@ public class ToolsSecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/tools/tickets/**").hasAuthority("SCOPE_tickets:read")
                 .requestMatchers(HttpMethod.POST, "/tools/tickets/**").hasAuthority("SCOPE_tickets:comment")
                 .anyRequest().denyAll())
-            .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.decoder(decoder)));
+            .oauth2ResourceServer(oauth -> oauth
+                .authenticationEntryPoint(entryPoint)
+                .accessDeniedHandler(deniedHandler)
+                .jwt(jwt -> jwt.decoder(decoder)));
 
         return http.build();
     }

@@ -13,6 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import static dev.agentgw.AuditCapture.details;
+import java.util.Map;
+
 @SpringBootTest
 class LifecycleSweeperTest {
 
@@ -30,8 +33,8 @@ class LifecycleSweeperTest {
     private LifecycleSweeper sweeperAt(Instant at) {
         LifecycleProperties properties = new LifecycleProperties(
                 Duration.ofDays(7), Duration.ofDays(30), Duration.ofMinutes(1));
-        return new LifecycleSweeper(repository, revocations, properties,
-                Clock.fixed(at, ZoneOffset.UTC));
+        Clock fixed = Clock.fixed(at, ZoneOffset.UTC);
+        return new LifecycleSweeper(repository, revocations, properties, fixed, new AuditLogger(fixed));
     }
 
     private AgentRecord newAgent() {
@@ -147,5 +150,29 @@ class LifecycleSweeperTest {
         assertEquals(0, result.suspended());
         assertEquals(0, result.decommissioned());
         assertEquals(AgentState.DECOMMISSIONED, stateOf());
+    }
+
+    @Test
+    void suspensionsAndDecommissionsAreAudited() {
+        repository.save(newAgent());
+        Instant suspendTime = T0.plus(Duration.ofDays(30));
+        Instant decommissionTime = suspendTime.plus(Duration.ofDays(30));
+        AuditCapture capture = new AuditCapture();
+        try {
+            sweeperAt(suspendTime).sweep();
+            Map<String, Object> suspended = capture.only("agent.suspend");
+            assertEquals("ok", suspended.get("outcome"));
+            assertEquals("system", suspended.get("user"));
+            assertEquals("agent-1", suspended.get("agent"));
+            assertEquals("registration expired", suspended.get("reason"));
+            assertEquals(suspendTime.toString(), suspended.get("ts"));
+            assertEquals("alice", details(suspended).get("owner"));
+
+            sweeperAt(decommissionTime).sweep();
+            Map<String, Object> gone = capture.only("agent.decommission");
+            assertEquals("retention period over", gone.get("reason"));
+        } finally {
+            capture.close();
+        }
     }
 }

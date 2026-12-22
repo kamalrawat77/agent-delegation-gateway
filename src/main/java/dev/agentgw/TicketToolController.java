@@ -24,8 +24,16 @@ public class TicketToolController {
         }
     }
 
+    private final AuditLogger audit;
+
+    public TicketToolController(AuditLogger audit) {
+        this.audit = audit;
+    }
+
     @GetMapping
     public Map<String, Object> list(@AuthenticationPrincipal Jwt jwt) {
+        audit.allow("tool.call", jwt.getSubject(), actorOf(jwt),
+                AuditLogger.kv("tool", "tickets.list", "tokenId", jwt.getId()));
         return Map.of(
                 "tickets", List.of(
                         Map.of("id", "T-1", "title", "Printer on fire"),
@@ -38,6 +46,9 @@ public class TicketToolController {
     public ResponseEntity<Map<String, Object>> comment(@AuthenticationPrincipal Jwt jwt,
                                                        @PathVariable String id,
                                                        @RequestBody CommentRequest request) {
+        // The comment text itself is deliberately not logged.
+        audit.allow("tool.call", jwt.getSubject(), actorOf(jwt),
+                AuditLogger.kv("tool", "tickets.comment", "ticketId", id, "tokenId", jwt.getId()));
         return ResponseEntity.status(201).body(Map.of(
                 "ticketId", id,
                 "comment", request.text(),

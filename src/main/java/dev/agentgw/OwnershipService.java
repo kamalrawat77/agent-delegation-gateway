@@ -8,12 +8,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Service
 public class OwnershipService {
 
     private static final Logger log = LoggerFactory.getLogger(OwnershipService.class);
 
-    public record LeaverResult(int orphaned, int alreadyHandled) { }
+    public record LeaverResult(int orphaned, int alreadyHandled, List<String> orphanedAgents) { }
 
     private final AgentRepository repository;
     private final RevocationStore revocations;
@@ -34,6 +37,7 @@ public class OwnershipService {
         Instant now = clock.instant();
         int orphaned = 0;
         int alreadyHandled = 0;
+        List<String> orphanedAgents = new ArrayList<>();
 
         for (AgentRecord agent : repository.findByOwnerSub(ownerSub)) {
             if (agent.getState() != AgentState.ACTIVE) {
@@ -49,9 +53,10 @@ public class OwnershipService {
                         "agent " + agent.getAgentId() + " changed during processing, please retry");
             }
             orphaned++;
+            orphanedAgents.add(agent.getAgentId());
             log.info("agent {} orphaned: owner left", agent.getAgentId());
         }
-        return new LeaverResult(orphaned, alreadyHandled);
+        return new LeaverResult(orphaned, alreadyHandled, List.copyOf(orphanedAgents));
     }
 
     // Mover or reclaim: give an agent to a new owner and make sure it is active.

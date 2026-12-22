@@ -17,10 +17,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/agents")
 public class AgentController {
 
-    private final AgentRegistry registry;
+    public record RenewRequest(int ttlDays) { }
 
-    public AgentController(AgentRegistry registry) {
+    private final AgentRegistry registry;
+    private final AuditLogger audit;
+
+    public AgentController(AgentRegistry registry, AuditLogger audit) {
         this.registry = registry;
+        this.audit = audit;
     }
 
     @PostMapping
@@ -28,11 +32,21 @@ public class AgentController {
                                            @RequestBody RegisterAgentRequest request) {
         String owner = jwt.getSubject();
         if (owner == null || owner.isBlank()) {
+            audit.deny("agent.register", "user token has no subject", null, request.agentId(), null);
             return ResponseEntity.status(401).body(Map.of("error", "user token has no subject"));
         }
-        AgentRecord record = registry.register(request.agentId(), owner,
-                request.purpose(), request.environment(), request.ttlDays());
-        return ResponseEntity.status(201).body(AgentView.of(record));
+        // The purpose text is free text from the caller and is deliberately not logged.
+        Map<String, Object> details = AuditLogger.kv(
+                "environment", request.environment(), "ttlDays", request.ttlDays());
+        try {
+            AgentRecord record = registry.register(request.agentId(), owner,
+                    request.purpose(), request.environment(), request.ttlDays());
+            audit.allow("agent.register", owner, record.getAgentId(), details);
+            return ResponseEntity.status(201).body(AgentView.of(record));
+        } catch (ConflictException | InvalidRequestException e) {
+            audit.deny("agent.register", e.getMessage(), owner, request.agentId(), details);
+            throw e;
+        }
     }
 
     @GetMapping("/{agentId}")
@@ -51,16 +65,24 @@ public class AgentController {
         return registry.listByOwner(jwt.getSubject()).stream().map(AgentView::of).toList();
     }
 
-    public record RenewRequest(int ttlDays) { }
-
     @PostMapping("/{agentId}/renew")
     public ResponseEntity<Object> renew(@AuthenticationPrincipal Jwt jwt,
                                         @PathVariable String agentId,
                                         @RequestBody RenewRequest request) {
         String owner = jwt.getSubject();
         if (owner == null || owner.isBlank()) {
+            audit.deny("agent.renew", "user token has no subject", null, agentId, null);
             return ResponseEntity.status(401).body(Map.of("error", "user token has no subject"));
         }
-        return ResponseEntity.ok(AgentView.of(registry.renew(agentId, owner, request.ttlDays())));
+        Map<String, Object> details = AuditLogger.kv("ttlDays", request.ttlDays());
+        try {
+            AgentRecord renewed = registry.renew(agentId, owner, request.ttlDays());
+            audit.allow("agent.renew", owner, agentId,
+                    AuditLogger.kv("ttlDays", request.ttlDays(), "expiresAt", renewed.getExpiresAt().toString()));
+            return ResponseEntity.ok(AgentView.of(renewed));
+        } catch (ConflictException | InvalidRequestException | NotFoundException e) {
+            audit.deny("agent.renew", e.getMessage(), owner, agentId, details);
+            throw e;
+        }
     }
 }

@@ -20,34 +20,58 @@ public class OwnershipController {
 
     private final OwnershipService service;
     private final AdminGuard guard;
+    private final AuditLogger audit;
 
-    public OwnershipController(OwnershipService service, AdminGuard guard) {
+    public OwnershipController(OwnershipService service, AdminGuard guard, AuditLogger audit) {
         this.service = service;
         this.guard = guard;
+        this.audit = audit;
     }
 
     @PostMapping("/events/owner-left")
     public ResponseEntity<Object> ownerLeft(@AuthenticationPrincipal Jwt jwt,
                                             @RequestBody OwnerLeftRequest request) {
         if (!guard.isAdmin(jwt)) {
+            audit.deny("owner.left", "admin only", jwt.getSubject(), null,
+                    AuditLogger.kvAs(jwt, "owner", request.ownerSub()));
             return notAdmin();
         }
-        OwnershipService.LeaverResult result = service.ownerLeft(request.ownerSub());
-        return ResponseEntity.ok(Map.of(
-                "ownerSub", request.ownerSub(),
-                "orphaned", result.orphaned(),
-                "alreadyHandled", result.alreadyHandled()));
+        try {
+            OwnershipService.LeaverResult result = service.ownerLeft(request.ownerSub());
+            audit.allow("owner.left", jwt.getSubject(), null, AuditLogger.kvAs(jwt,
+                    "owner", request.ownerSub(),
+                    "orphaned", result.orphaned(),
+                    "alreadyHandled", result.alreadyHandled(),
+                    "orphanedAgents", result.orphanedAgents()));
+            return ResponseEntity.ok(Map.of(
+                    "ownerSub", request.ownerSub(),
+                    "orphaned", result.orphaned(),
+                    "alreadyHandled", result.alreadyHandled()));
+        } catch (InvalidRequestException | ConflictException e) {
+            audit.deny("owner.left", e.getMessage(), jwt.getSubject(), null,
+                    AuditLogger.kvAs(jwt, "owner", request.ownerSub()));
+            throw e;
+        }
     }
 
     @PostMapping("/agents/{agentId}/transfer")
     public ResponseEntity<Object> transfer(@AuthenticationPrincipal Jwt jwt,
                                            @PathVariable String agentId,
                                            @RequestBody TransferRequest request) {
+        Map<String, Object> details = AuditLogger.kvAs(jwt,
+                "newOwner", request.newOwnerSub(), "ttlDays", request.ttlDays());
         if (!guard.isAdmin(jwt)) {
+            audit.deny("agent.transfer", "admin only", jwt.getSubject(), agentId, details);
             return notAdmin();
         }
-        AgentRecord moved = service.transfer(agentId, request.newOwnerSub(), request.ttlDays());
-        return ResponseEntity.ok(AgentView.of(moved));
+        try {
+            AgentRecord moved = service.transfer(agentId, request.newOwnerSub(), request.ttlDays());
+            audit.allow("agent.transfer", jwt.getSubject(), agentId, details);
+            return ResponseEntity.ok(AgentView.of(moved));
+        } catch (ConflictException | InvalidRequestException | NotFoundException e) {
+            audit.deny("agent.transfer", e.getMessage(), jwt.getSubject(), agentId, details);
+            throw e;
+        }
     }
 
     private static ResponseEntity<Object> notAdmin() {

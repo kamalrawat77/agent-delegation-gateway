@@ -112,13 +112,13 @@ class OwnershipServiceTest {
         serviceAt(T0).ownerLeft("alice");
         LifecycleProperties properties = new LifecycleProperties(
                 Duration.ofDays(7), Duration.ofDays(30), Duration.ofMinutes(1));
+        Clock sixDays = Clock.fixed(T0.plus(Duration.ofDays(6)), ZoneOffset.UTC);
+        Clock sevenDays = Clock.fixed(T0.plus(Duration.ofDays(7)), ZoneOffset.UTC);
 
-        new LifecycleSweeper(repository, revocations, properties,
-                Clock.fixed(T0.plus(Duration.ofDays(6)), ZoneOffset.UTC)).sweep();
+        new LifecycleSweeper(repository, revocations, properties, sixDays, new AuditLogger(sixDays)).sweep();
         assertEquals(AgentState.ORPHANED, load("agent-1").getState());
 
-        new LifecycleSweeper(repository, revocations, properties,
-                Clock.fixed(T0.plus(Duration.ofDays(7)), ZoneOffset.UTC)).sweep();
+        new LifecycleSweeper(repository, revocations, properties, sevenDays, new AuditLogger(sevenDays)).sweep();
         assertEquals(AgentState.SUSPENDED, load("agent-1").getState());
     }
 

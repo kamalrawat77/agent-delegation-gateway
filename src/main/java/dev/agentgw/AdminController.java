@@ -16,19 +16,22 @@ public class AdminController {
 
     private final RevocationStore revocations;
     private final AdminGuard guard;
+    private final AuditLogger audit;
 
-    public AdminController(RevocationStore revocations, AdminGuard guard) {
+    public AdminController(RevocationStore revocations, AdminGuard guard, AuditLogger audit) {
         this.revocations = revocations;
         this.guard = guard;
+        this.audit = audit;
     }
 
     @PostMapping("/tokens/{tokenId}")
     public ResponseEntity<Object> revokeToken(@AuthenticationPrincipal Jwt jwt,
                                               @PathVariable String tokenId) {
         if (!guard.isAdmin(jwt)) {
-            return notAdmin();
+            return notAdmin(jwt, "revoke.token", null, AuditLogger.kvAs(jwt, "tokenId", tokenId));
         }
         revocations.revokeToken(tokenId);
+        audit.allow("revoke.token", jwt.getSubject(), null, AuditLogger.kvAs(jwt, "tokenId", tokenId));
         return ResponseEntity.ok(Map.of("revokedToken", tokenId));
     }
 
@@ -36,9 +39,10 @@ public class AdminController {
     public ResponseEntity<Object> revokeAgent(@AuthenticationPrincipal Jwt jwt,
                                               @PathVariable String agentId) {
         if (!guard.isAdmin(jwt)) {
-            return notAdmin();
+            return notAdmin(jwt, "revoke.agent", agentId, AuditLogger.kvAs(jwt));
         }
         revocations.revokeAgent(agentId);
+        audit.allow("revoke.agent", jwt.getSubject(), agentId, AuditLogger.kvAs(jwt));
         return ResponseEntity.ok(Map.of("revokedAgent", agentId));
     }
 
@@ -46,13 +50,16 @@ public class AdminController {
     public ResponseEntity<Object> reinstateAgent(@AuthenticationPrincipal Jwt jwt,
                                                  @PathVariable String agentId) {
         if (!guard.isAdmin(jwt)) {
-            return notAdmin();
+            return notAdmin(jwt, "reinstate.agent", agentId, AuditLogger.kvAs(jwt));
         }
         revocations.reinstateAgent(agentId);
+        audit.allow("reinstate.agent", jwt.getSubject(), agentId, AuditLogger.kvAs(jwt));
         return ResponseEntity.ok(Map.of("reinstatedAgent", agentId));
     }
 
-    private static ResponseEntity<Object> notAdmin() {
+    private ResponseEntity<Object> notAdmin(Jwt jwt, String event, String agent,
+                                            Map<String, Object> details) {
+        audit.deny(event, "admin only", jwt.getSubject(), agent, details);
         return ResponseEntity.status(403).body(Map.of("error", "admin only"));
     }
 }
