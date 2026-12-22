@@ -4,3 +4,4 @@ target/
 *.iml
 .env
 *.pem
+data/

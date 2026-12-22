@@ -1,4 +1,12 @@
 spring:
+  datasource:
+    url: ${AGENTGW_DB_URL:jdbc:h2:mem:agentgw;DB_CLOSE_DELAY=-1}
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
   security:
     oauth2:
       resourceserver:
@@ -8,6 +16,7 @@ spring:
 gateway:
   issuer: ${GATEWAY_ISSUER:http://localhost:8080}
   admin-users: ${GATEWAY_ADMINS:admin}
+
   # One entry per agent. The key must equal the agent's Keycloak client ID (the "azp" claim).
   # No entry means no access (deny by default).
   policies:
