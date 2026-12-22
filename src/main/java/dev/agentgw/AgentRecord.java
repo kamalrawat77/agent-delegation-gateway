@@ -86,6 +86,10 @@ public class AgentRecord {
         this.expiresAt = newExpiresAt;
     }
 
+    public void changeOwner(String newOwnerSub) {
+        this.ownerSub = requireText(newOwnerSub, "ownerSub");
+    }
+
     private static String requireText(String value, String name) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(name + " is required");

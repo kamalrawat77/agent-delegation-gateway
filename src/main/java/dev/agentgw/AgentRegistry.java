@@ -84,7 +84,7 @@ public class AgentRegistry implements AgentDirectory {
         return repository.findByOwnerSub(ownerSub);
     }
 
-    private static void requireValidDays(int ttlDays) {
+    static void requireValidDays(int ttlDays) {
         if (ttlDays < 1 || ttlDays > MAX_REGISTRATION_DAYS) {
             throw new InvalidRequestException(
                     "ttlDays must be between 1 and " + MAX_REGISTRATION_DAYS);

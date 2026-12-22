@@ -78,4 +78,21 @@ class AgentRecordTest {
         assertThrows(IllegalArgumentException.class, () -> agent.extendTo(T0.plus(Duration.ofDays(10))));
         assertEquals(later, agent.getExpiresAt());
     }
+
+    @Test
+    void changeOwnerReplacesTheOwner() {
+        AgentRecord agent = agent();
+
+        agent.changeOwner("bob");
+
+        assertEquals("bob", agent.getOwnerSub());
+    }
+
+    @Test
+    void changeOwnerRefusesABlankOwner() {
+        AgentRecord agent = agent();
+
+        assertThrows(IllegalArgumentException.class, () -> agent.changeOwner(" "));
+        assertEquals("alice", agent.getOwnerSub());
+    }
 }
