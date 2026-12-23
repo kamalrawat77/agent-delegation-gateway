@@ -118,3 +118,17 @@ Controller tests use a pretend user token and a mocked agent authenticator, so t
 5. Audit log and threat model with attack tests
 6. Dockerfile, Dependabot, image scan
 7. UI, multi-tenancy and MCP integration are out of scope for now
+
+
+## Run everything in containers
+
+    docker compose --profile full up -d --build      # Keycloak + the gateway image
+    python3 demo/agent.py                            # the demo agent against it
+    docker compose --profile full down -v            # stop, delete the volumes
+
+`./scripts/smoke.sh` does all of that, checks that the container runs as an unprivileged user and
+that the audit log is written, and tears everything down. CI runs it on every push.
+
+The image is a multi-stage build (Maven stage, then a Java 21 runtime), runs as uid 10001, keeps the
+database and the audit log on named volumes, and contains no secrets. Development secrets live in
+`keycloak/realm-agentgw.json` only.
