@@ -188,4 +188,12 @@ class ToolApiAttackTest {
                 .filter(e -> "authorize".equals(e.get("event")) && "deny".equals(e.get("outcome"))).count();
         assertEquals(2, denials);
     }
+
+    @Test
+    void aTokenThatExpiredThirtySecondsAgoIsRefused() throws Exception {
+        JWTClaimsSet expired = claims()
+                .expirationTime(Date.from(Instant.now().minusSeconds(30))).build();
+
+        assertRefused(signedByGateway(expired));
+    }
 }

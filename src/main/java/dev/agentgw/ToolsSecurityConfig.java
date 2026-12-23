@@ -1,6 +1,7 @@
 package dev.agentgw;
 
 import com.nimbusds.jose.jwk.RSAKey;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,7 +12,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 
@@ -27,14 +29,16 @@ public class ToolsSecurityConfig {
             AuditingAuthenticationEntryPoint entryPoint,
             AuditingAccessDeniedHandler deniedHandler,
             @Value("${gateway.issuer}") String issuer,
-            @Value("${tools.audience:tickets-api}") String audience) throws Exception {
+            @Value("${tools.audience:tickets-api}") String audience,
+            @Value("${tools.clock-skew:PT5S}") Duration clockSkew) throws Exception {
 
         // Verifies signatures with the gateway's PUBLIC key only.
         NimbusJwtDecoder decoder =
                 NimbusJwtDecoder.withPublicKey(gatewaySigningKey.toRSAPublicKey()).build();
 
         OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),
+                new JwtTimestampValidator(clockSkew),     // expiry, with a deliberately small tolerance
+                new JwtIssuerValidator(issuer),
                 new DelegationTokenValidator(audience, revocationStore));
         decoder.setJwtValidator(validator);
 
