@@ -9,7 +9,7 @@ COPY src ./src
 RUN mvn -B -q -DskipTests package
 
 # ---- runtime stage: only a Java runtime and the jar ----
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:24-jre-noble
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --home-dir /app --no-create-home --shell /usr/sbin/nologin app \
  && mkdir -p /app/data /app/logs \
