@@ -13,3 +13,4 @@ jobs:
           java-version: "21"
           cache: maven
       - run: mvn -B verify
+      - run: python3 -m unittest discover -s demo -p "test_*.py"
