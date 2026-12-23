@@ -1,0 +1,9 @@
+.git
+.github
+.devcontainer
+target
+data
+logs
+docs
+demo
+**/__pycache__
