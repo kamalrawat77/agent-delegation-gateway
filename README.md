@@ -4,7 +4,7 @@
 
 Scoped, short-lived, auditable and revocable access for AI agents that act on behalf of users.
 
-**Demo (3 minutes): VIDEO_URL**
+**Demo (3 minutes): VIDEO_URL_to_be_recorded**
 
 ## The problem
 
