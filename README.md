@@ -1,134 +1,190 @@
 # Agent Delegation Gateway
 
-Scoped, short-lived, auditable and revocable delegated access for AI agents.
+[![CI](https://github.com/kamalrawat77/agent-delegation-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/kamalrawat77/agent-delegation-gateway/actions/workflows/ci.yml)
 
-An agent acting for a user should not hold the user's full token or a shared service account. The gateway checks who the user is, checks which agent is calling, applies policy, and grants only the narrowed access.
+Scoped, short-lived, auditable and revocable access for AI agents that act on behalf of users.
 
-**Status:** `/delegate` authenticates the user (Keycloak JWT) and the agent (its own JWT), then narrows scopes and caps the lifetime by policy. It does **not** mint a delegation token yet (next step). See `docs/SPEC.md` for scope and milestones.
+**Demo (3 minutes): VIDEO_URL**
+
+## The problem
+
+An AI agent that acts for a user usually gets one of two bad credentials:
+
+- **The user's own token.** It is too powerful, it never narrows, and the agent's actions cannot be told apart from the user's.
+- **A shared service account.** It has no link back to the user, so nothing can be audited or revoked per person.
+
+## What this does
+
+The gateway sits between the agent and the tools. The user's app presents the user's token, the agent presents
+its own, and the gateway answers with a **new token that is narrow, short-lived, tied to both identities and revocable**.
+
+| Without the gateway | With the gateway |
+|---|---|
+| The agent holds the user's full access | The agent holds only the granted scopes, for minutes |
+| "Who did this?" has no answer | Every call names the user, the agent, the token and the request |
+| A stolen token works anywhere, for hours | It works for one API and expires fast |
+| No kill switch | Per-token and per-agent revocation, effective immediately |
+| Agents live forever | Every agent has an owner and an expiry, and is retired when the owner leaves |
 
 ## How it works
 
-```
-User token  (Keycloak, sub=alice)  --Authorization: Bearer-->  Gateway
-Agent token (Keycloak, azp=agent-1) --X-Agent-Token---------->  Gateway
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User app
+    participant K as Keycloak
+    participant A as Agent
+    participant G as Gateway
+    participant T as Tool API
 
-Gateway:
-  1. Validate user token   (signature via Keycloak JWKS, issuer, expiry)  -> 401 if invalid
-  2. Validate agent token  (same checks), read its client ID (azp)        -> 401 if missing/invalid
-  3. Agent in token must equal agentId in the body                        -> 403 if not
-  4. Look up the agent's policy                                           -> 403 if unknown
-  5. Narrow requested scopes to the allowed ones (deny by default)        -> 403 if none left
-  6. Cap TTL at the policy maximum, compute expiry
-  7. Respond with subject, agent, grantedScopes, expiresAt
-```
-
-The agent identity comes from the signed token, never from the request body. The body value is only compared against it.
-
-## Requirements
-
-- GitHub Codespaces (recommended) or any machine with Java 21, Maven and Docker
-- The devcontainer pins Ubuntu 24.04, Java 21 and Maven, and installs Docker
-
-## Run
-
-```bash
-docker compose up -d          # Keycloak on :8081 (admin/admin), realm "agentgw" imported
-mvn spring-boot:run           # gateway on :8080
-curl localhost:8080/health    # {"status":"ok"}
+    U->>K: log in
+    K-->>U: user token (sub = alice)
+    A->>K: client credentials
+    K-->>A: agent token (azp = agent-1)
+    A->>G: POST /delegate (both tokens, scopes, ttl)
+    Note over G: verify both tokens, check the agent registry,<br/>apply policy, narrow the scopes, cap the lifetime
+    G-->>A: delegation token (sub = alice, act = agent-1, scope, aud, exp, jti)
+    A->>T: call a tool with the delegation token
+    Note over T: signature, issuer, expiry, audience, actor,<br/>revocation, scope
+    T-->>A: 200, 401 or 403
+    Note over G,T: every decision is written to the audit log
 ```
 
-## Try it
+The delegation token is signed by the gateway and published at `/.well-known/jwks.json`:
 
-Tokens last about 5 minutes. Fetch fresh ones if you pause.
-
-```bash
-# User token (dev only: password grant)
-TOKEN=$(curl -s -d 'client_id=demo-cli' -d 'grant_type=password' \
-  -d 'username=alice' -d 'password=alice' \
-  http://localhost:8081/realms/agentgw/protocol/openid-connect/token \
-  | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
-
-# Agent token (client credentials)
-AGENT=$(curl -s -d 'client_id=agent-1' -d 'client_secret=agent-1-secret' \
-  -d 'grant_type=client_credentials' \
-  http://localhost:8081/realms/agentgw/protocol/openid-connect/token \
-  | sed -E 's/.*"access_token":"([^"]+)".*/\1/')
-
-BODY='{"agentId":"agent-1","scopes":["tickets:read","tickets:delete"],"ttlSeconds":600}'
-
-curl -s -X POST localhost:8080/delegate \
-  -H "Authorization: Bearer $TOKEN" -H "X-Agent-Token: $AGENT" \
-  -H 'Content-Type: application/json' -d "$BODY"
-```
-
-Expected: `200` with `subject`, `agent`, `grantedScopes` (only `tickets:read`) and an `expiresAt` five minutes ahead.
-
-### Response codes
-
-| Situation | Status |
+| Claim | Meaning |
 |---|---|
-| Missing or invalid user token | 401 |
-| Missing or invalid agent token | 401 |
-| Agent token does not match `agentId` in the body | 403 |
-| Unknown agent, or no requested scope is allowed | 403 |
-| Invalid body (blank agentId, empty scopes, ttl <= 0) | 400 |
-| Success | 200 |
+| `sub` | The user who delegated |
+| `act.sub` | The agent acting for the user (RFC 8693 delegation semantics) |
+| `scope` | Only what policy granted |
+| `aud` | The one API this token is for |
+| `exp`, `iat` | Short lifetime, capped by policy |
+| `jti` | Token ID, used for revocation and audit (the token itself is never logged) |
 
-## Test
+### Agent lifecycle
 
-```bash
-mvn -B verify
+Every agent has an owner, a purpose, an environment and an expiry.
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE: register
+    ACTIVE --> ORPHANED: owner left
+    ACTIVE --> SUSPENDED: registration expired
+    ORPHANED --> SUSPENDED: grace period over
+    ORPHANED --> ACTIVE: transfer
+    SUSPENDED --> ACTIVE: transfer
+    SUSPENDED --> DECOMMISSIONED: retention period over
+    DECOMMISSIONED --> [*]
 ```
 
-Controller tests use a pretend user token and a mocked agent authenticator, so they need no Keycloak. CI runs the same command on Java 21.
+When an owner leaves, the agents are orphaned and their live tokens die at once. A token issued before access ended
+stays dead even after the agent is reactivated.
 
-## Project layout
+## Quick start
+
+Needs Docker and Python 3.
+
+```bash
+docker compose --profile full up -d --build    # Keycloak and the gateway
+python3 demo/agent.py                          # a demo agent runs the whole flow
+docker compose --profile full down -v          # stop and delete everything
+```
+
+The agent asks for three scopes, is granted two, uses the tool, and is refused when it tries to go further.
+Abridged output:
+
+```
+== 3. Ask the gateway for delegated access (I ask for more than I should get)
+   asked for : tickets:comment, tickets:delete, tickets:read
+   granted   : tickets:comment, tickets:read
+== 6. Try something I was never granted: delete T-1
+   answer 403: not permitted by policy
+```
+
+`./scripts/smoke.sh` runs all of this, checks the container and the audit log, and tears it down. CI runs it on every push.
+
+## API
+
+| Endpoint | Caller | Purpose |
+|---|---|---|
+| `POST /delegate` | Agent, with a user token and an agent token | Get a delegation token |
+| `GET /tools/tickets`, `POST /tools/tickets/{id}/comments` | Agent, with a delegation token | Example tool API (scopes `tickets:read`, `tickets:comment`) |
+| `GET /.well-known/jwks.json` | Anyone | The gateway's public signing key |
+| `POST /agents`, `GET /agents`, `GET /agents/{id}`, `POST /agents/{id}/renew` | Owner | Register and manage your agents |
+| `POST /admin/revocations/tokens/{id}`, `POST` or `DELETE /admin/revocations/agents/{id}` | Admin | Kill switch |
+| `POST /admin/events/owner-left`, `POST /admin/agents/{id}/transfer` | Admin | Leaver and mover handling |
+| `GET /health` | Anyone | Liveness |
+
+| Status | Meaning |
+|---|---|
+| 401 | I cannot trust this token (missing, invalid, expired, revoked) |
+| 403 | I trust it and the answer is no (policy, scope, not an admin) |
+| 400, 404, 409 | Invalid input, not found (also for other people's agents), conflict |
+
+## Security properties, and the tests that prove them
+
+| Property | Test |
+|---|---|
+| Unsigned, algorithm-confused and key-ID-spoofed tokens are refused | [`ToolApiAttackTest`](src/test/java/dev/agentgw/ToolApiAttackTest.java) |
+| Tampering with scope, user or agent breaks the signature | [`ToolApiAttackTest`](src/test/java/dev/agentgw/ToolApiAttackTest.java) |
+| A token for another API or issuer is refused | [`ToolApiAttackTest`](src/test/java/dev/agentgw/ToolApiAttackTest.java) |
+| Lifetime can never exceed policy, scopes cannot be smuggled | [`DelegateAttackTest`](src/test/java/dev/agentgw/DelegateAttackTest.java) |
+| The agent's identity comes from its signed token, never the request body | [`DelegateControllerTest`](src/test/java/dev/agentgw/DelegateControllerTest.java) |
+| Revocation takes effect before expiry | [`TicketToolControllerTest`](src/test/java/dev/agentgw/TicketToolControllerTest.java) |
+| Old tokens stay dead after an agent is reactivated | [`PrivilegeAndLifecycleAttackTest`](src/test/java/dev/agentgw/PrivilegeAndLifecycleAttackTest.java) |
+| The audit log records every decision and never a token | [`AuditTrailTest`](src/test/java/dev/agentgw/AuditTrailTest.java) |
+| A sweeper retires expired and orphaned agents, one step at a time | [`LifecycleSweeperTest`](src/test/java/dev/agentgw/LifecycleSweeperTest.java) |
+
+The full list of threats, mitigations and tests is in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
+The audit log format is in [`docs/AUDIT.md`](docs/AUDIT.md), and the supply chain measures are in
+[`docs/SUPPLY_CHAIN.md`](docs/SUPPLY_CHAIN.md).
+
+## Design decisions
+
+- **The gateway mints its own token** instead of using Keycloak's token exchange, so policy, the `act` claim,
+  revocation and audit are explicit and testable. The cost is one more service to run and to trust.
+- **Deny by default.** No policy, no registration, no matching scope, or no admin rights means no access.
+- **Two kinds of revocation.** An administrator's kill switch can be undone. A lifecycle revocation sets a cutoff time:
+  tokens issued before it never come back.
+- **Fail closed on time.** A token is expired at its expiry instant, and the tool API tolerates only 5 seconds of clock skew.
+- **Audit first-class.** Events are JSON lines in their own logger and file, with a request ID, and never contain tokens.
+
+## Development
+
+Needs Java 21 (enforced by the build), Maven and Docker.
+
+```bash
+docker compose up -d                  # Keycloak only
+mvn spring-boot:run                   # the gateway on :8080
+mvn -B verify                         # Java tests
+python3 -m unittest discover -s demo -p "test_*.py"
+```
 
 | Path | Purpose |
 |---|---|
-| `src/main/java/dev/agentgw` | Gateway code (controller, decision service, policy, timer, security config) |
-| `src/test/java/dev/agentgw` | Tests (JUnit 5, MockMvc, Mockito) |
-| `keycloak/realm-agentgw.json` | Dev realm: user `alice`, clients `demo-cli` and `agent-1` |
-| `docker-compose.yml` | Keycloak for local development |
-| `.devcontainer/` | Codespaces environment (Java 21, Maven, Docker) |
-| `.github/workflows/ci.yml` | CI: `mvn -B verify` on Java 21 |
-| `docs/` | Spec, threat model |
+| `src/main/java/dev/agentgw` | Gateway code |
+| `src/test/java/dev/agentgw` | Unit, integration and attack tests |
+| `demo/` | The demo agent (Python, standard library only) and its tests |
+| `keycloak/realm-agentgw.json` | Development realm with development secrets |
+| `scripts/` | Smoke test, demo helpers |
+| `docs/` | Threat model, audit format, supply chain notes |
 
-## Troubleshooting
+## Limitations
 
-- **`curl` prints nothing:** a 401 or 403 has no body. Add `-i` to see the status. The most common cause is an expired token, so fetch a fresh one.
-- **`java: command not found` or Java is not 21:** the devcontainer build failed and Codespaces used a recovery container. Open **Codespaces: View Creation Log**, look for the first `ERROR`, fix `.devcontainer/devcontainer.json`, then run **Codespaces: Full Rebuild Container**.
-- **Tests fail with a Byte Buddy "Java 25" error:** the JVM is newer than Spring Boot 3.3.5's Mockito supports. Use Java 21.
-- **Keycloak changes not applied:** the realm imports only on a fresh container. Run `docker compose down` then `docker compose up -d`.
-- **Hidden folders missing after a browser upload:** push with `git` from the terminal, not the upload page.
+This is a **prototype**, built to demonstrate the design.
 
-## Known trade-offs (development setup)
-
-- The agent secret and the password grant are for local development only. Real deployments use a secret store and a browser login flow, and never commit secrets.
-- Policy is hard-coded for `agent-1` (scopes `tickets:read`, `tickets:comment`, max TTL 5 minutes). It moves to a YAML file next.
-- The default 60-second clock-skew tolerance of JWT validation is a deliberate trade-off to review for short-lived tokens.
-- The signing key is ephemeral, so a restart invalidates every token.
+- State is in memory or in an embedded H2 database, and the signing key is generated at startup: **a restart invalidates every token**,
+  and a second gateway instance would need a shared revocation store, a shared database and a managed key.
+- A stolen bearer token can be replayed until it expires or is revoked. Sender-constrained tokens (DPoP or mTLS) would close that gap.
+- Development secrets are in the realm file, there is no TLS, and Keycloak runs in development mode.
+- Administrators are a list of usernames, and the leaver event is triggered by hand. Production would use IdP roles and an IdP or HR event feed.
+- No rate limiting, and the audit file is not tamper proof.
 
 ## Roadmap
 
-1. Mint the gateway's own short-lived JWT (`sub` = user, `act` = agent, scope, audience, expiry)
-2. YAML policy engine
-3. Protected tool API that validates the gateway's tokens
-4. Revocation and agent lifecycle (owner, expiry, states, owner-left handling)
-5. Audit log and threat model with attack tests
-6. Dockerfile, Dependabot, image scan
-7. UI, multi-tenancy and MCP integration are out of scope for now
+Key rotation and KMS, a shared revocation store, DPoP, shipping audit events off the host, approval for high-risk scopes,
+owner-initiated transfer with the new owner's acceptance, MCP integration.
 
+## License
 
-## Run everything in containers
-
-    docker compose --profile full up -d --build      # Keycloak + the gateway image
-    python3 demo/agent.py                            # the demo agent against it
-    docker compose --profile full down -v            # stop, delete the volumes
-
-`./scripts/smoke.sh` does all of that, checks that the container runs as an unprivileged user and
-that the audit log is written, and tears everything down. CI runs it on every push.
-
-The image is a multi-stage build (Maven stage, then a Java 21 runtime), runs as uid 10001, keeps the
-database and the audit log on named volumes, and contains no secrets. Development secrets live in
-`keycloak/realm-agentgw.json` only.
+Apache-2.0. See [LICENSE](LICENSE).
